@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>In&gt;Residence — System Architecture</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400&display=swap');
+
+  :root {
+    --hi: #99EEFF;
+    --cyan: #00F5FF;
+    --cyan-text: #00F5FF;
+    --cyan-dim: rgba(0,245,255,0.08);
+    --cyan-border: rgba(0,245,255,0.20);
+    --purple: #7B2CFF;
+    --purple-dim: rgba(123,44,255,0.08);
+    --purple-border: rgba(123,44,255,0.22);
+    --green: #34D399;
+    --green-dim: rgba(52,211,153,0.08);
+    --green-border: rgba(52,211,153,0.16);
+    --red: #F87171;
+    --dark-bg: #0E1A30;
+    --dark-surface: #162040;
+    --dark-border: rgba(153,238,255,0.12);
+    --dark-text: #F1F5F9;
+    --dark-muted: #94A3B8;
+    --font-display: 'Playfair Display', Georgia, serif;
+    --font-body: 'Inter', -apple-system, sans-serif;
+
+    /* Layer colors — all cyan family on dark */
+    --l1: #c9a84c;
+    --l2: #FF8A65;
+    --l3: #00F5FF;
+    --l4: #34D399;
+    --l5: #7B2CFF;
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    font-family: var(--font-body);
+    background: var(--dark-bg);
+    color: var(--dark-text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Grid overlay */
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      linear-gradient(rgba(153,238,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(153,238,255,0.03) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  /* All content above grid */
+  body > * { position: relative; z-index: 1; }
+
+  /* ═══ HEADER ═══ */
+  .header {
+    padding: 56px 56px 16px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .header .eyebrow {
+    font-size: 12px; font-weight: 600; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--cyan); margin-bottom: 16px;
+  }
+  .header h1 {
+    font-family: var(--font-display);
+    font-size: clamp(42px, 4.2vw, 64px);
+    font-weight: 400; letter-spacing: -0.03em; line-height: 1.08;
+    color: var(--dark-text); margin-bottom: 10px;
+  }
+  .header h1 .hi {
+    color: #0B0B0F;
+    background: var(--hi);
+    padding: 0 8px; border-radius: 4px;
+    box-decoration-break: clone; -webkit-box-decoration-break: clone;
+  }
+  .header .sub {
+    font-size: clamp(14px, 1.1vw, 17px); color: var(--dark-muted); line-height: 1.65;
+    max-width: 620px;
+  }
+  .header .date {
+    font-size: 10px; color: rgba(148,163,184,0.5); margin-top: 8px;
+    text-transform: uppercase; letter-spacing: 1.5px;
+  }
+
+  /* ═══ FLOW LEGEND ═══ */
+  .flow-legend {
+    display: flex; gap: 20px; flex-wrap: wrap;
+    padding: 24px 56px 8px;
+    max-width: 1200px; margin: 0 auto;
+  }
+  .flow-item {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--dark-muted);
+    padding: 5px 12px; border-radius: 6px;
+    border: 1px solid transparent;
+    cursor: pointer; transition: all 0.3s;
+  }
+  .flow-item:hover { color: var(--dark-text); border-color: rgba(153,238,255,0.12); }
+  .flow-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  /* ═══ ARCHITECTURE LAYERS ═══ */
+  .architecture {
+    max-width: 1200px; margin: 24px auto 0;
+    padding: 0 56px 48px;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+
+  .layer {
+    display: grid;
+    grid-template-columns: 180px 1fr;
+    min-height: 120px;
+    cursor: pointer;
+    transition: all 0.35s cubic-bezier(0.25, 0.8, 0.25, 1);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--dark-surface);
+    border: 1px solid var(--dark-border);
+  }
+  .layer:hover { transform: translateX(4px); border-color: rgba(153,238,255,0.22); }
+  .layer.expanded { border-color: rgba(153,238,255,0.22); }
+
+  .layer-label {
+    display: flex; flex-direction: column; justify-content: center;
+    padding: 24px; border-right: 1px solid var(--dark-border);
+  }
+  .layer-number {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase; margin-bottom: 6px;
+  }
+  .layer-name {
+    font-family: var(--font-display);
+    font-size: clamp(18px, 1.6vw, 22px); font-weight: 400;
+  }
+  .layer-tag {
+    font-size: 10px; margin-top: 6px; color: var(--dark-muted); font-style: italic;
+  }
+
+  .layer-content {
+    padding: 24px 28px;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .layer-summary {
+    font-size: 13px; line-height: 1.7; color: var(--dark-muted); max-width: 780px;
+  }
+  .layer-summary strong { color: var(--dark-text); }
+
+  .layer-detail {
+    display: none;
+    padding: 0 28px 24px;
+    grid-column: 1 / -1;
+  }
+  .layer.expanded .layer-detail { display: block; }
+
+  .detail-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px; margin-top: 12px;
+  }
+  .detail-card {
+    background: rgba(153,238,255,0.03);
+    border: 1px solid var(--dark-border);
+    border-radius: 8px; padding: 18px;
+  }
+  .detail-card h4 {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--dark-muted); margin-bottom: 10px;
+  }
+  .detail-card p {
+    font-size: 12px; line-height: 1.7; color: var(--dark-muted);
+  }
+  .detail-card p strong { color: var(--dark-text); }
+  .detail-card ul {
+    list-style: none; padding: 0;
+    font-size: 12px; line-height: 1.7; color: var(--dark-muted);
+  }
+  .detail-card ul li { padding: 2px 0 2px 18px; position: relative; }
+  .detail-card ul li::before {
+    content: '→'; position: absolute; left: 0; font-weight: 700;
+  }
+  .detail-card ul li strong { color: var(--dark-text); }
+
+  /* Layer accent colors */
+  .layer-1 { border-left: 3px solid var(--l1); }
+  .layer-1 .layer-number { color: var(--l1); }
+  .layer-1 .layer-name { color: var(--l1); }
+  .layer-1 .detail-card ul li::before { color: var(--l1); }
+
+  .layer-2 { border-left: 3px solid var(--l2); }
+  .layer-2 .layer-number { color: var(--l2); }
+  .layer-2 .layer-name { color: var(--l2); }
+  .layer-2 .detail-card ul li::before { color: var(--l2); }
+
+  .layer-3 { border-left: 3px solid var(--l3); }
+  .layer-3 .layer-number { color: var(--l3); }
+  .layer-3 .layer-name { color: var(--l3); }
+  .layer-3 .detail-card ul li::before { color: var(--l3); }
+
+  .layer-4 { border-left: 3px solid var(--l4); }
+  .layer-4 .layer-number { color: var(--l4); }
+  .layer-4 .layer-name { color: var(--l4); }
+  .layer-4 .detail-card ul li::before { color: var(--l4); }
+
+  .layer-5 { border-left: 3px solid var(--l5); }
+  .layer-5 .layer-number { color: var(--l5); }
+  .layer-5 .layer-name { color: var(--l5); }
+  .layer-5 .detail-card ul li::before { color: var(--l5); }
+
+  /* ═══ FLOW SECTION ═══ */
+  .flow-section {
+    max-width: 1200px; margin: 40px auto;
+    padding: 0 56px;
+  }
+  .flow-section h2 {
+    font-family: var(--font-display);
+    font-size: clamp(28px, 2.5vw, 38px); font-weight: 400;
+    color: var(--dark-text); margin-bottom: 6px;
+  }
+  .section-sub {
+    font-size: 13px; color: var(--dark-muted); margin-bottom: 28px;
+  }
+  .flows-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 12px;
+  }
+  .flow-card {
+    background: var(--dark-surface);
+    border: 1px solid var(--dark-border);
+    border-radius: 12px; padding: 22px;
+    transition: all 0.3s; position: relative; overflow: hidden;
+  }
+  .flow-card::before {
+    content: ''; position: absolute; top: 0; left: 0; width: 3px; height: 100%;
+  }
+  .flow-card:hover { background: rgba(22,32,64,0.9); transform: translateY(-2px); }
+  .flow-card h3 {
+    font-size: 14px; font-weight: 700; margin-bottom: 10px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .flow-card .flow-path {
+    font-size: 11px; color: var(--dark-muted); margin-bottom: 10px;
+    font-family: var(--font-body); letter-spacing: 0.5px;
+  }
+  .flow-card p { font-size: 12px; line-height: 1.7; color: var(--dark-muted); }
+
+  .fc-capital::before { background: var(--l1); }
+  .fc-capital h3 { color: var(--l1); }
+  .fc-problems::before { background: var(--l2); }
+  .fc-problems h3 { color: var(--l2); }
+  .fc-talent::before { background: var(--l3); }
+  .fc-talent h3 { color: var(--cyan); }
+  .fc-ventures::before { background: var(--l4); }
+  .fc-ventures h3 { color: var(--l4); }
+  .fc-returns::before { background: var(--l5); }
+  .fc-returns h3 { color: var(--l5); }
+  .fc-data::before { background: var(--cyan); }
+  .fc-data h3 { color: var(--cyan); }
+
+  /* ═══ QUESTIONS ═══ */
+  .questions-section {
+    max-width: 1200px; margin: 48px auto;
+    padding: 0 56px 56px;
+  }
+  .questions-section h2 {
+    font-family: var(--font-display);
+    font-size: clamp(28px, 2.5vw, 38px); font-weight: 400;
+    color: var(--dark-text); margin-bottom: 6px;
+  }
+  .question-list {
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .question {
+    background: var(--dark-surface);
+    border: 1px solid var(--dark-border);
+    border-radius: 8px; padding: 18px 22px;
+    cursor: pointer; transition: all 0.3s;
+  }
+  .question:hover { border-color: rgba(153,238,255,0.22); }
+  .question-header {
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .question h4 { font-size: 13px; font-weight: 600; color: var(--dark-text); }
+  .question-layers { display: flex; gap: 5px; }
+  .q-layer {
+    font-size: 9px; font-weight: 700; padding: 2px 7px;
+    border-radius: 4px; letter-spacing: 0.05em; text-transform: uppercase;
+  }
+  .q-l1 { background: rgba(201,168,76,0.15); color: var(--l1); }
+  .q-l2 { background: rgba(255,138,101,0.15); color: var(--l2); }
+  .q-l3 { background: rgba(0,245,255,0.10); color: var(--l3); }
+  .q-l4 { background: rgba(52,211,153,0.10); color: var(--l4); }
+  .q-l5 { background: rgba(123,44,255,0.12); color: var(--l5); }
+  .expand-icon {
+    font-size: 16px; color: var(--dark-muted); transition: transform 0.3s;
+  }
+  .question.expanded .expand-icon { transform: rotate(45deg); }
+  .question-body {
+    display: none; margin-top: 14px;
+    font-size: 12px; line-height: 1.7; color: var(--dark-muted);
+    border-top: 1px solid var(--dark-border); padding-top: 14px;
+  }
+  .question-body strong { color: var(--dark-text); }
+  .question.expanded .question-body { display: block; }
+
+  /* ═══ DIVIDER ═══ */
+  .divider {
+    max-width: 1200px; margin: 0 auto; padding: 0 56px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--dark-border), transparent);
+  }
+
+  /* ═══ TRUTH CALLOUT ═══ */
+  .truth-callout {
+    border-left: 3px solid var(--purple);
+    border-radius: 0 12px 12px 0;
+    padding: 18px 24px;
+    margin-top: 20px;
+    background: var(--purple-dim);
+  }
+  .truth-title {
+    font-family: var(--font-display);
+    font-size: 16px; font-weight: 500; font-style: italic;
+    color: var(--dark-text); margin-bottom: 8px;
+  }
+  .truth-body { font-size: 12px; color: var(--dark-muted); line-height: 1.65; }
+  .truth-body strong { color: var(--dark-text); }
+
+  /* ═══ FOOTER ═══ */
+  .footer {
+    max-width: 1200px; margin: 0 auto;
+    padding: 28px 56px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 10px; font-weight: 600; letter-spacing: 0.1em;
+    text-transform: uppercase; color: rgba(148,163,184,0.4);
+  }
+
+  /* ═══ BRAND MARK ═══ */
+  .brand-name {
+    display: inline-flex;
+    align-items: baseline;
+  }
+  .brand-prefix {
+    font-family: var(--font-body);
+    font-weight: 300;
+    letter-spacing: -0.01em;
+  }
+  .brand-symbol {
+    color: var(--cyan);
+    font-family: var(--font-body);
+    font-weight: 800;
+    font-size: 0.72em;
+    margin: 0 3px;
+    display: inline-block;
+    position: relative;
+    top: -0.03em;
+  }
+  .brand-word {
+    font-family: var(--font-display);
+  }
+  /* Small inline brand */
+  .brand-inline {
+    white-space: nowrap;
+  }
+  .brand-inline .brand-prefix {
+    font-weight: 400;
+  }
+  .brand-inline .brand-symbol {
+    font-size: 0.8em;
+    font-weight: 800;
+    margin: 0 2px;
+  }
+
+  /* ═══ RESPONSIVE ═══ */
+  @media (max-width: 768px) {
+    .header, .flow-legend, .architecture, .flow-section, .questions-section, .footer { padding-left: 24px; padding-right: 24px; }
+    .layer { grid-template-columns: 1fr; }
+    .layer-label { padding: 18px 18px 6px; border-right: none; border-bottom: 1px solid var(--dark-border); }
+    .layer-content { padding: 6px 18px 18px; }
+    .layer-detail { padding: 0 18px 18px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="eyebrow">System Architecture</div>
+  <h1><span class="brand-name"><span class="brand-prefix">In</span><span class="brand-symbol">&gt;</span><span class="brand-word">Residence</span></span></h1>
+  <div class="sub">In Residence is a five-layer ecosystem — from golden visa capital to civic ventures. Click any layer to expand.</div>
+  <div class="date">Internal Working Document · March 2026</div>
+</div>
+
+<div class="flow-legend">
+  <div class="flow-item"><div class="flow-dot" style="background:var(--l1)"></div> Capital</div>
+  <div class="flow-item"><div class="flow-dot" style="background:var(--l2)"></div> Problems</div>
+  <div class="flow-item"><div class="flow-dot" style="background:var(--cyan)"></div> Talent</div>
+  <div class="flow-item"><div class="flow-dot" style="background:var(--l4)"></div> Ventures</div>
+  <div class="flow-item"><div class="flow-dot" style="background:var(--l5)"></div> Returns</div>
+</div>
+
+<div class="architecture">
+
+  <!-- LAYER 1 -->
+  <div class="layer layer-1" onclick="toggleLayer(this)">
+    <div class="layer-label">
+      <div class="layer-number">Layer 01</div>
+      <div class="layer-name"><span class="brand-inline"><span class="brand-symbol">&gt;</span>Residence</span> Capital</div>
+      <div class="layer-tag">Golden Visa Fund + Cultural Donations</div>
+    </div>
+    <div class="layer-content">
+      <div class="layer-summary">
+        Two capital inflows serving different investor profiles. The <strong><span class="brand-inline">In<span class="brand-symbol">&gt;</span>Residence</span> Capital</strong> fund (€500K, CMVM-regulated, returns-seeking) deploys into sports acquisitions, ventures, and innovation. The <strong>Cultural Donation Pathway</strong> (€250K, GEPAC-approved, impact-seeking) flows directly into civic and cultural projects. Both grant Portuguese residency.
+      </div>
+    </div>
+    <div class="layer-detail">
+      <div class="detail-grid">
+        <div class="detail-card">
+          <h4>Fund Route — €500K</h4>
+          <ul>
+            <li>CMVM-regulated FCR structure</li>
+            <li>60% deployed into Portuguese assets</li>
+            <li>Returns-seeking: LP expects capital back + upside</li>
+            <li>Funds sports acquisitions, ventures, innovation</li>
+            <li>Requires licensed fund manager</li>
+            <li>6–9 month CMVM registration timeline</li>
+          </ul>
+        </div>
+        <div class="detail-card">
+          <h4>Cultural Donation — €250K</h4>
+          <ul>
+            <li>GEPAC-approved, Minister certifies in ~10 days</li>
+            <li>Non-recoverable donation (not investment)</li>
+            <li>No fund manager required</li>
+            <li>€200K in low-density areas</li>
+            <li>Funds civic/cultural projects directly</li>
+            <li>Foundation admin fees = operating revenue</li>
+          </ul>
+        </div>
+        <div class="detail-card">
+          <h4>Target Investor Segments</h4>
+          <ul>
+            <li>HNWIs &amp; family offices (€500K fund)</li>
+            <li>Professional athletes &amp; celebrities</li>
+            <li>Agents &amp; business managers (1 agent = 5–15 investors)</li>
+            <li>Immigration attorney channel (highest conversion)</li>
+            <li>Diaspora communities (Portugal/Greece)</li>
+            <li>Crypto/tech wealth (geo optionality)</li>
+            <li>Impact-first donors (€250K cultural route)</li>
+          </ul>
+        </div>
+        <div class="detail-card">
+          <h4>Open: Revenue Model</h4>
+          <p>Fund route: standard management fees (1.5–2%) + carry. Cultural route: need to confirm legality of <strong>admin/management fees</strong> charged by receiving foundation against GEPAC donation. This is structurally critical — without a fee mechanism on the €250K path, there's no operating revenue from that channel.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LAYER 2 -->
+  <div class="layer layer-2" onclick="toggleLayer(this)">
+    <div class="layer-label">
+      <div class="layer-number">Layer 02</div>
+      <div class="layer-name"><span class="brand-inline"><span class="brand-symbol">&gt;</span>Residence</span> Projects</div>
+      <div class="layer-tag">Football clubs · Cultural venues · Heritage</div>
+    </div>
+    <div class="layer-content">
+      <div class="layer-summary">
+        Physical and institutional assets that serve dual purpose: <strong>economically productive</strong> (player transfers, venue revenue, sponsorship) AND <strong>civic magnets</strong> that anchor communities, attract participation, and surface problems and opportunities that flow into the Civic Hub.
+      </div>
+    </div>
+    <div class="layer-detail">
+      <div class="detail-grid">
+        <div class="detail-card">
+          <h4>Sports Assets</h4>
+          <ul>
+            <li>Lower-tier Portuguese football clubs (Liga 3, Campeonato de Portugal)</li>
+            <li>SAD corporate structure for ownership</li>
+            <li>Revenue: player development/transfers, promotion, matchday, sponsorship</li>
+            <li>Active acquisition wave (Vinícius/Alverca, Orla/Amora, etc.)</li>
+            <li><strong>Must stand alone economically</strong> before ecosystem narrative</li>
+          </ul>
+        </div>
+        <div class="detail-card">
+          <h4>Cultural Venues &amp; Heritage</h4>
+          <ul>
+            <li>Eligible for GEPAC cultural donation route</li>
+            <li>Stewardship model, not extraction</li>
+            <li>Programming maintains local voice centrality</li>
+            <li>Performance spaces, galleries, community centers</li>
+          </ul>
+        </div>
+        <div class="detail-card">
+          <h4>Dual Function</h4>
+          <p>Cultural Anchors are where the ecosystem becomes <strong>tangible</strong>. They're the investor experience product — what an LP sees, touches, attends. They're also the surface area that generates civic problems and opportunities that feed upward into the Hub.</p>
+        </div>
+        <div class="detail-card">
+          <h4>Key Question</h4>
+          <p>What does the <strong>5-year economic model</strong> look like for a first club acquisition? Acquisition cost, annual operating budget, realistic promotion timeline, player transfer revenue, matchday/sponsorship upside. The ecosystem is upside — but the asset must work alone first.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LAYER 3 -->
+  <div class="layer layer-3" onclick="toggleLayer(this)">
+    <div class="layer-label">
+      <div class="layer-number">Layer 03</div>
+      <div class="layer-name"><span class="brand-inline"><span class="brand-symbol">&gt;</span>Residence</span> Hub</div>
+      <div class="layer-tag">People · Problems · Opportunities</div>
+    </div>
+    <div class="layer-content">
+      <div class="layer-summary">
+        A physical space (potentially in Lisbon's Unicorn Factory via the mayor) and virtual platform where <strong>expat expertise meets local needs</strong>. The unactivated talent pool — remote workers, entrepreneurs, experts living in Lisbon but contributing nothing locally — gets matched with city problems, community projects, and entrepreneurial opportunities.
+      </div>
+    </div>
+    <div class="layer-detail">
+      <div class="detail-grid">
+        <div class="detail-card">
+          <h4>The Core Problem</h4>
+          <p>Lisbon attracted incredible international talent — but <strong>nobody's activated it</strong>. Thousands of skilled expats work remotely, earn abroad, and contribute nothing to the local community. Meanwhile, the city has problems that need exactly the expertise sitting in its coffee shops.</p>
+        </div>
+        <div class="detail-card">
+          <h4>What Converges Here</h4>
+          <ul>
+            <li><strong>People:</strong> Expats, locals, entrepreneurs, volunteers</li>
+            <li><strong>Problems:</strong> City infrastructure, community needs, governance gaps</li>
+            <li><strong>Opportunities:</strong> Market gaps, civic improvement projects</li>
+            <li><strong>Capital:</strong> Funding from golden visa investors and Venture Engine</li>
+          </ul>
+        </div>
+        <div class="detail-card">
+          <h4>Physical + Virtual</h4>
+          <ul>
+            <li>Physical space: possibly within Unicorn Factory (mayor relationship)</li>
+            <li>Virtual platform: accessible globally, not Lisbon-only</li>
+            <li>City of Lisbon is major participant but not the only one</li>
+            <li>Open to all: software builds, cleanups, education, anything</li>
+          </ul>
+        </div>
+        <div class="detail-card">
+          <h4>Flows In and Out</h4>
+          <ul>
+            <li><strong>In from Anchors:</strong> Community problems surface through clubs/venues</li>
+            <li><strong>In from Civic OS:</strong> Government-identified problems pushed to Hub</li>
+            <li><strong>Out to Civic OS:</strong> Projects formalized, tracked, measured</li>
+            <li><strong>Out to Venture Engine:</strong> Commercial ideas get funded</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="truth-callout">
+        <div class="truth-title">Sequencing Insight</div>
+        <div class="truth-body">The Civic Hub could launch <strong>before the fund is capitalized</strong>. It doesn't need CMVM registration. It needs a community, a platform, and the mayor's blessing. If the Hub proves the model, it becomes the best investor deck you could ever build for the fund.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LAYER 4 -->
+  <div class="layer layer-4" onclick="toggleLayer(this)">
+    <div class="layer-label">
+      <div class="layer-number">Layer 04</div>
+      <div class="layer-name"><span class="brand-inline"><span class="brand-symbol">&gt;</span>Residence</span> OS</div>
+      <div class="layer-tag">Platform · Venture sandbox · Data layer</div>
+    </div>
+    <div class="layer-content">
+      <div class="layer-summary">
+        The operating system that communities and local governments run on. Where problems get logged, projects tracked, outcomes measured — and where the <strong>Audos-style venture sandbox</strong> lives. Entrepreneurs build in public, traction data visible. Hit thresholds, qualify for funding. Civic OS is the infrastructure; the Hub is the community that uses it.
+      </div>
+    </div>
+    <div class="layer-detail">
+      <div class="detail-grid">
+        <div class="detail-card">
+          <h4>Government Operations</h4>
+          <ul>
+            <li>Problem logging and prioritization for municipalities</li>
+            <li>Project tracking and resource allocation</li>
+            <li>Outcome measurement and public reporting</li>
+            <li>Efficiency layer for local government operations</li>
+            <li>Potential SaaS model for other cities/countries</li>
+          </ul>
+        </div>
+        <div class="detail-card">
+          <h4>Venture Sandbox (Audos Model)</h4>
+          <ul>
+            <li>Entrepreneurs build solutions inside the platform</li>
+            <li>Full data visibility — traction, usage, revenue tracked</li>
+            <li>Hit thresholds → qualify for funding (up to €100K)</li>
+            <li>AI-assisted venture building tools</li>
+            <li>Problems pushed from government/community into sandbox</li>
+          </ul>
+        </div>
+        <div class="detail-card">
+          <h4>Data &amp; Accountability</h4>
+          <p>Proves to <strong>LPs</strong> that capital produces measurable impact. Proves to <strong>government</strong> that "talent import" works. Proves to <strong>entrepreneurs</strong> their venture has traction. Data is the connective tissue that makes the whole system credible.</p>
+        </div>
+        <div class="detail-card">
+          <h4>The Audos Parallel</h4>
+          <p>Audos gives solopreneurs tools + funding via <strong>15% perpetual rev-share</strong>, no equity. Founders build in Audos's sandbox with full visibility. Civic OS does the same for <strong>civic problems</strong>. Potential JV/partnership with Henrik — or build on the model independently.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LAYER 5 -->
+  <div class="layer layer-5" onclick="toggleLayer(this)">
+    <div class="layer-label">
+      <div class="layer-number">Layer 05</div>
+      <div class="layer-name"><span class="brand-inline"><span class="brand-symbol">&gt;</span>Residence</span> Ventures</div>
+      <div class="layer-tag">Rev-share + Traditional VC</div>
+    </div>
+    <div class="layer-content">
+      <div class="layer-summary">
+        Two funding models under one roof. <strong>Audos-style rev-share</strong> (non-dilutive, €25K–€100K, 15% perpetual revenue share) for million-dollar-but-not-VC-backable civic businesses. <strong>Traditional venture</strong> for breakout companies. Both funded by golden visa capital. Returns flow back to the Capital Engine, completing the flywheel.
+      </div>
+    </div>
+    <div class="layer-detail">
+      <div class="detail-grid">
+        <div class="detail-card">
+          <h4>Rev-Share Track</h4>
+          <ul>
+            <li>Non-dilutive: no equity, founder retains 100% ownership</li>
+            <li>€25K–€100K deployments</li>
+            <li>15% perpetual revenue share (Audos benchmark)</li>
+            <li>Target: AI-era businesses solving civic problems</li>
+            <li>Previously unviable businesses now possible with AI</li>
+          </ul>
+        </div>
+        <div class="detail-card">
+          <h4>Venture Track</h4>
+          <ul>
+            <li>Equity-based investment for breakout companies</li>
+            <li>Larger check sizes for venture-scale potential</li>
+            <li>Standard venture fund structure and terms</li>
+            <li>Proven winners from rev-share track graduate up</li>
+          </ul>
+        </div>
+        <div class="detail-card">
+          <h4>The AI Thesis</h4>
+          <p>AI changes the viability math. Problems requiring too many humans at too high a cost become <strong>solvable by a solopreneur with the right tools</strong>. The city is full of these problems — and now there's a funding mechanism that matches their risk profile.</p>
+        </div>
+        <div class="detail-card">
+          <h4>Illustrative Math</h4>
+          <p>Fund 50 civic ventures at €50K avg (€2.5M deployed). If 20% hit €500K ARR → 10 companies × €500K × 15% = <strong>€750K/year</strong> in rev-share flowing back. Plus venture upside on breakouts. Capital from golden visa investors.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="divider"></div>
+
+<!-- FLOWS -->
+<div class="flow-section">
+  <h2>How Value Flows</h2>
+  <div class="section-sub">The five flows that connect the layers into a single system.</div>
+
+  <div class="flows-grid">
+    <div class="flow-card fc-capital">
+      <h3>↓ Capital</h3>
+      <div class="flow-path">Layer 1 → Layers 2, 3, 4, 5</div>
+      <p><span class="brand-inline">In<span class="brand-symbol">&gt;</span>Residence</span> Capital investors (€500K) deploy into sports, civic infrastructure, and ventures. Cultural donors (€250K) fund anchors and hub directly. Capital cascades downward through every layer.</p>
+    </div>
+    <div class="flow-card fc-problems">
+      <h3>↑ Problems &amp; Opportunities</h3>
+      <div class="flow-path">Layers 2, 3 → Layer 4 → Layer 5</div>
+      <p>Cultural Anchors surface community needs. The Hub collects and matches them with talent. Civic OS formalizes them as trackable projects. The best ones flow into the Venture Engine.</p>
+    </div>
+    <div class="flow-card fc-talent">
+      <h3>↔ Talent &amp; Expertise</h3>
+      <div class="flow-path">Lateral across Layers 2, 3, 4</div>
+      <p>Expats, locals, entrepreneurs connect through the Civic Hub. They contribute to Cultural Anchor projects and build ventures in the Civic OS sandbox. The Hub is the matching engine.</p>
+    </div>
+    <div class="flow-card fc-ventures">
+      <h3>→ Ventures Emerge</h3>
+      <div class="flow-path">Layer 3 → Layer 4 → Layer 5</div>
+      <p>A civic problem surfaces in the Hub. An entrepreneur builds a solution in the OS sandbox. Traction data proves viability. They receive rev-share or venture funding. A business is born.</p>
+    </div>
+    <div class="flow-card fc-returns">
+      <h3>↑ Returns</h3>
+      <div class="flow-path">Layer 5 → Layer 1</div>
+      <p>Rev-share payments flow back from funded ventures. Venture exits return capital to LPs. Sports asset appreciation generates returns. The flywheel: returns attract new golden visa investors.</p>
+    </div>
+    <div class="flow-card fc-data">
+      <h3>◈ Data &amp; Proof</h3>
+      <div class="flow-path">Layer 4 → All layers</div>
+      <p>Civic OS is the accountability layer. It proves to LPs, government, and entrepreneurs that the system works. Data is the connective tissue that makes it all credible.</p>
+    </div>
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<!-- QUESTIONS -->
+<div class="questions-section">
+  <h2>Architecture Questions</h2>
+  <div class="section-sub">Issues to resolve before moving from architecture to implementation.</div>
+
+  <div class="question-list">
+    <div class="question" onclick="toggleQuestion(this)">
+      <div class="question-header">
+        <h4>Can the GEPAC cultural foundation charge admin fees on €250K donations?</h4>
+        <div style="display:flex;align-items:center;gap:8px"><div class="question-layers"><span class="q-layer q-l1">L1</span></div><span class="expand-icon">+</span></div>
+      </div>
+      <div class="question-body">The entire operating revenue model for the cultural donation pathway depends on this. If the receiving foundation can charge 10–15% administrative overhead (standard for charitable foundations), that's €25–37.5K per donor in operating revenue. If GEPAC restricts this, the €250K route generates zero management fees. Need a <strong>Portuguese nonprofit/foundation attorney opinion</strong>.</div>
+    </div>
+
+    <div class="question" onclick="toggleQuestion(this)">
+      <div class="question-header">
+        <h4>Who builds and owns Civic OS? Is this a software company?</h4>
+        <div style="display:flex;align-items:center;gap:8px"><div class="question-layers"><span class="q-layer q-l4">L4</span></div><span class="expand-icon">+</span></div>
+      </div>
+      <div class="question-body">Civic OS is a platform — but is it a product that EIR builds? A JV with Audos? Open-source? SaaS for other cities? The answer changes everything about <strong>funding, ownership, and scalability</strong>. If it's a software company, it could itself be venture-backable.</div>
+    </div>
+
+    <div class="question" onclick="toggleQuestion(this)">
+      <div class="question-header">
+        <h4>What's the relationship with Audos — JV, license, or inspiration?</h4>
+        <div style="display:flex;align-items:center;gap:8px"><div class="question-layers"><span class="q-layer q-l4">L4</span><span class="q-layer q-l5">L5</span></div><span class="expand-icon">+</span></div>
+      </div>
+      <div class="question-body">Benjamin is an investor and friend of Henrik. The Audos model is the template for the Venture Engine. But is this a <strong>formal partnership, technology license, JV for Portugal, or independent build</strong>? Henrik's participation could be a major accelerant.</div>
+    </div>
+
+    <div class="question" onclick="toggleQuestion(this)">
+      <div class="question-header">
+        <h4>How does the Civic Hub reach critical mass without the fund?</h4>
+        <div style="display:flex;align-items:center;gap:8px"><div class="question-layers"><span class="q-layer q-l1">L1</span><span class="q-layer q-l3">L3</span></div><span class="expand-icon">+</span></div>
+      </div>
+      <div class="question-body">The fund takes 6–9 months for CMVM. But the Hub could launch immediately — it's a community + platform play. <strong>Starting the Hub first could prove the model and attract fund investors.</strong> Does the Hub bootstrap the fund, or the fund bootstrap the Hub?</div>
+    </div>
+
+    <div class="question" onclick="toggleQuestion(this)">
+      <div class="question-header">
+        <h4>Where does Lisbon government fit — partner, customer, or participant?</h4>
+        <div style="display:flex;align-items:center;gap:8px"><div class="question-layers"><span class="q-layer q-l3">L3</span><span class="q-layer q-l4">L4</span></div><span class="expand-icon">+</span></div>
+      </div>
+      <div class="question-body">The mayor relationship and Unicorn Factory space are assets. Government is a source of problems for the platform. But is the city a <strong>customer</strong> of Civic OS (paying for efficiency software)? A <strong>partner</strong> (co-operating the space)? Or a <strong>participant</strong> (contributing problems but not paying)?</div>
+    </div>
+
+    <div class="question" onclick="toggleQuestion(this)">
+      <div class="question-header">
+        <h4>Is the €250K or €500K route the primary growth engine?</h4>
+        <div style="display:flex;align-items:center;gap:8px"><div class="question-layers"><span class="q-layer q-l1">L1</span></div><span class="expand-icon">+</span></div>
+      </div>
+      <div class="question-body">They serve different investors. €500K = real fund with management fees and carry. €250K = donation funding civic work with simpler structure. <strong>Could the donation route be the on-ramp that proves the model, and the fund the scale vehicle?</strong></div>
+    </div>
+
+    <div class="question" onclick="toggleQuestion(this)">
+      <div class="question-header">
+        <h4>What are 10 concrete civic ventures this could fund?</h4>
+        <div style="display:flex;align-items:center;gap:8px"><div class="question-layers"><span class="q-layer q-l4">L4</span><span class="q-layer q-l5">L5</span></div><span class="expand-icon">+</span></div>
+      </div>
+      <div class="question-body">The thesis is AI makes previously unviable local businesses possible. But <strong>what specifically?</strong> Trash collection optimization? Local delivery logistics? Community childcare coordination? Making this concrete — with market size, build cost, and rev-share return potential — turns the Venture Engine from concept to conviction.</div>
+    </div>
+
+    <div class="question" onclick="toggleQuestion(this)">
+      <div class="question-header">
+        <h4>How does this scale beyond Lisbon?</h4>
+        <div style="display:flex;align-items:center;gap:8px"><div class="question-layers"><span class="q-layer q-l3">L3</span><span class="q-layer q-l4">L4</span><span class="q-layer q-l5">L5</span></div><span class="expand-icon">+</span></div>
+      </div>
+      <div class="question-body">If Civic OS is software and the Hub model is replicable, this isn't a Lisbon story — it's a <strong>template for any city with a golden visa program and an expat talent pool</strong>. Porto, Barcelona, Dubai, Bali. Lisbon has to work first as proof of concept.</div>
+    </div>
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<div class="footer">
+  <span>Confidential — Internal Use Only</span>
+  <span style="color:rgba(148,163,184,0.4)">In<span style="color:rgba(0,245,255,0.35)">&gt;</span>Residence · EIR</span>
+</div>
+
+<script>
+function toggleLayer(el) { el.classList.toggle('expanded'); }
+function toggleQuestion(el) { el.classList.toggle('expanded'); }
+</script>
+
+</body>
+</html>
